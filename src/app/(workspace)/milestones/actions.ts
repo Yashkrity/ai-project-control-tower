@@ -111,6 +111,12 @@ export async function linkTasksAction(rawId: string, _prev: SimpleActionState, f
 /** Bound with the task ID; unlinks it from its milestone. */
 export async function unlinkTaskAction(rawTaskId: string): Promise<void> {
   const taskId = idSchema.parse(rawTaskId);
-  await setTasksMilestone(await getRepository(), [taskId], null);
+  try {
+    await setTasksMilestone(await getRepository(), [taskId], null);
+  } catch (error) {
+    // Only reachable from a stale page (project archived or task deleted since it loaded):
+    // nothing was written, and refreshing shows the current state.
+    if (!(error instanceof MilestoneRuleError)) throw error;
+  }
   refreshAll();
 }

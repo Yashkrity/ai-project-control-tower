@@ -35,6 +35,8 @@ export type TaskLinkGuard = (data: PortfolioData, tasks: Task[]) => void;
 
 /** Builds a RAID record to store; runs in the write lock. Throw to abort. */
 export type RaidBuilder = (data: PortfolioData, existing: RaidItem | null) => RaidDraft;
+/** Runs in the write lock; throw to refuse the delete. */
+export type RaidDeleteGuard = (data: PortfolioData, existing: RaidItem) => void;
 
 /**
  * The only way pages, services and actions touch data. Implementations:
@@ -73,7 +75,7 @@ export interface PortfolioRepository {
   /** Assigns the ID and the next per-type reference (R-001, A-001, ...). */
   createRaidItem(build: RaidBuilder): Promise<RaidItem>;
   updateRaidItem(id: string, build: RaidBuilder): Promise<RaidItem | null>;
-  deleteRaidItem(id: string): Promise<RaidItem | null>;
+  deleteRaidItem(id: string, guard: RaidDeleteGuard): Promise<RaidItem | null>;
 }
 
 /*

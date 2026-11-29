@@ -70,6 +70,7 @@ export async function deleteRaidAction(rawId: string): Promise<DeleteRaidState> 
     if (!item) return { message: "This record no longer exists." };
     projectId = item.projectId;
   } catch (error) {
+    if (error instanceof RaidRuleError) return { message: error.message };
     console.error("deleteRaidAction failed", error);
     return { message: "The record could not be deleted. Please try again." };
   }

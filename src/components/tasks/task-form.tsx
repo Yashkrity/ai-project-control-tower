@@ -8,6 +8,7 @@ import { formatDate } from "@/lib/utils/dates";
 import { cn, humanize } from "@/lib/utils/format";
 import type { TaskFormState, TaskFormValues, TaskTextField } from "@/lib/validation/task";
 import { Button, LinkButton } from "@/components/ui/button";
+import { submitKeepingValues } from "@/components/ui/submit-keeping-values";
 import { Card } from "@/components/ui/card";
 import { FormField, fieldAria, inputClass } from "@/components/ui/form-field";
 import { TaskStatusBadge } from "@/components/ui/badge";
@@ -91,7 +92,7 @@ export function TaskForm({
   );
 
   return (
-    <form action={formAction} className="space-y-6">
+    <form action={formAction} onSubmit={submitKeepingValues(formAction)} className="space-y-6">
       {state.message && (
         <div role="alert" className="flex items-start gap-2 rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
           <AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden />

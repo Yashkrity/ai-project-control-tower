@@ -258,4 +258,9 @@ export interface PortfolioData {
   milestones: Milestone[];
   raidItems: RaidItem[];
   updates: ProjectUpdate[];
+  /**
+   * Highest RAID reference number ever issued per type. Optional, so stores
+   * written before it existed need no migration (see src/lib/raid/refs.ts).
+   */
+  raidSequence?: Partial<Record<RaidType, number>>;
 }

@@ -21,6 +21,7 @@ import {
   type RaidType,
   type RiskItem,
 } from "@/lib/types";
+import { archivedProjectError } from "@/lib/projects/rules";
 import { addDays, formatDate } from "@/lib/utils/dates";
 import { humanize } from "@/lib/utils/format";
 
@@ -199,6 +200,10 @@ export function resolveRaidWrite(data: PortfolioData, existing: RaidItem | null,
   const project = data.projects.find((p) => p.id === input.projectId);
   if (!project) add("projectId", "Choose a project that exists.");
   else if (project.archivedAt !== null) add("projectId", `“${project.name}” is archived. Restore it before changing its RAID log.`);
+  if (existing && existing.projectId !== input.projectId) {
+    const archived = archivedProjectError(data, existing.projectId, "RAID log");
+    if (archived) add("projectId", archived);
+  }
   if (input.milestoneId) {
     const m = data.milestones.find((x) => x.id === input.milestoneId);
     if (!m) add("milestoneId", "Choose a milestone that exists.");
@@ -225,6 +230,11 @@ export function resolveRaidWrite(data: PortfolioData, existing: RaidItem | null,
 
   // Status requirements
   const draft = { ...input } as RaidDraft;
+  if (draft.type === "issue" && existing?.type === "issue" && draft.status !== "escalated") {
+    // The form shows these fields only while escalated, so here they are history, not input.
+    draft.escalationReason = existing.escalationReason;
+    draft.escalatedDate = existing.escalatedDate;
+  }
   if (draft.type === "issue" && draft.status === "escalated") {
     if (!draft.escalationReason.trim()) add("escalationReason", "Give a reason when escalating an issue.");
     const wasEscalated = existing?.type === "issue" && existing.status === "escalated";
@@ -250,6 +260,12 @@ export function resolveRaidWrite(data: PortfolioData, existing: RaidItem | null,
 
   if (Object.keys(errors).length) throw new RaidRuleError(errors);
   return { draft, changes: describeChanges(existing, draft) };
+}
+
+/** Records of an archived project cannot be deleted. */
+export function assertRaidDeletable(data: PortfolioData, item: RaidItem): void {
+  const archived = archivedProjectError(data, item.projectId, "RAID log");
+  if (archived) throw new RaidRuleError({ form: [archived] });
 }
 
 function describeChanges(before: RaidItem | null, after: RaidDraft): string[] {

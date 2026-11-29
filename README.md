@@ -31,6 +31,8 @@ npm run dev
 
 Then open http://localhost:3000.
 
+> There is no sign-in yet and `next dev` listens on every network interface, so others on your network may be able to change data. Use `npm run dev -- -H 127.0.0.1` to keep it on this machine.
+
 ### Scripts
 
 | Command | What it does |
@@ -38,7 +40,7 @@ Then open http://localhost:3000.
 | `npm run dev` | Dev server on port 3000 |
 | `npm run build` | Production build |
 | `npm start` | Serve the production build |
-| `npm test` | Unit and integration tests: metrics, validation, task rules and views, local data store, services |
+| `npm test` | Unit and integration tests: metrics, validation, rules and views, local data store, services, server actions. No browser tests |
 | `npm run data:reset` | Delete the local data file; it is re-seeded from demo data on the next request |
 | `npm run typecheck` | Generate Next route types, then `tsc --noEmit` |
 | `npm run lint` | ESLint |
@@ -51,7 +53,7 @@ See `.env.example`. Never commit `.env.local`.
 | --- | --- | --- |
 | `DATA_SOURCE` | server | `local` (default): JSON file at `.data/portfolio.json`. The old value `demo` is accepted as an alias. `supabase` is reserved and currently shows an error. |
 | `APP_TIMEZONE` | server | IANA timezone that decides what "today" is for overdue and upcoming calculations. Default `UTC`. |
-| `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` | public | Next phase. Safe in the browser; Row Level Security protects the data. |
+| `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` | public | Next phase. Meant for the browser, but only safe once Row Level Security is tightened: the draft policy lets any signed-in user read and write everything. |
 | `SUPABASE_SERVICE_ROLE_KEY` | server only | Next phase (seeding/admin). Never prefix with `NEXT_PUBLIC_`. |
 | `ANTHROPIC_API_KEY` | server only | Future AI features. |
 
@@ -73,7 +75,7 @@ src/
       milestones/              List (views + filters), new, [id] detail with linked tasks, [id]/edit, actions.ts
       raid/                    Register (tabs, focus views, filters, search, sort), new, [id] detail with history, [id]/edit, actions.ts
   components/
-    layout/                    Sidebar (desktop + mobile drawer), page header, placeholder
+    layout/                    Sidebar (desktop + mobile drawer), page header
     ui/                        Card, Badge, Button, FormField, ProgressBar, EmptyState, Skeleton
     dashboard/                 KPI cards, health breakdown, progress chart, tables, lists
     projects/                  Project form, detail view, list table, archive button
@@ -94,9 +96,9 @@ supabase/schema.sql            Draft Postgres schema with RLS
 
 ### Key decisions
 
-- **Repository boundary.** Pages, services and actions reach data only through `getRepository()` in `src/lib/data`, which is marked `server-only`. Swapping the local file store for Supabase is a change in one place, and data access and secrets never reach the browser bundle.
-- **Local file store (development only).** `FileRepository` keeps everything in `.data/portfolio.json` (ignored by Git), created from the demo portfolio on first use; after that, dates are fixed like real data. All reads and writes for the file run through one queue, and writes are atomic (temp file + rename). Vercel's filesystem is read-only, so deployment needs the Supabase data source.
-- **Mutations.** Forms post to server actions, which validate with zod (field-level errors are returned and the form keeps its values), write through a service, log material changes to the activity feed, then revalidate and redirect. Archiving is a separate `archivedAt` timestamp, not a status, so restoring returns a project exactly as it was.
+- **Repository boundary.** Pages, services and actions reach data only through `getRepository()` in `src/lib/data`, which is marked `server-only`. Supabase will be a second implementation of that interface; its writes must run the same rules inside a database transaction. Data access and secrets never reach the browser bundle.
+- **Local file store (development only).** `FileRepository` keeps everything in `.data/portfolio.json` (ignored by Git), created from the demo portfolio on first use; after that, dates are fixed like real data. Reads and writes run through one queue per server process (run only one server against the file), and each write is atomic (temp file + rename). An action that also logs activity makes several writes, which are not atomic together. Vercel's filesystem is read-only, so deployment needs the Supabase data source.
+- **Mutations.** Forms post to server actions, which validate with zod (field-level errors are returned; forms submit through `submitKeepingValues` so React's post-action reset cannot revert the user's selections), write through a service, log material changes to the activity feed, then revalidate and redirect. Archiving is a separate `archivedAt` timestamp, not a status, so restoring returns a project exactly as it was.
 - **Deterministic metrics, no AI.** `src/lib/metrics/portfolio.ts` holds pure functions that take the data plus `today` and return every number on the dashboard. Nothing is hardcoded, and the functions are unit-tested.
 - **Request-time rendering for date-dependent figures.** With Cache Components, the page header and a skeleton are prerendered as a static shell. The dashboard figures stream in per request inside `<Suspense>`, because they depend on "today" (`connection()` keeps them out of the build-time prerender).
 - **Relative demo dates.** Seed dates are offsets from the day the local store is created, so a fresh store has a realistic mix of overdue, upcoming and completed work. Run `npm run data:reset` to re-seed.
@@ -121,7 +123,7 @@ supabase/schema.sql            Draft Postgres schema with RLS
 | Schedule elapsed | (today − start) ÷ (target end − start), clamped to 0–100% |
 | Budget used | Actual spend ÷ budget (may exceed 100%) |
 
-Archived projects are excluded everywhere. Completed projects count toward task completion and appear in the project table, but are not counted as active.
+Archived projects are excluded from the dashboard and from the task, milestone and RAID lists. Completed projects count toward task completion and appear in the project table, but are not counted as active.
 
 ## Demo data
 
@@ -135,6 +137,8 @@ Archived projects are excluded everywhere. Completed projects count toward task 
 | `/projects/new` | Create a project |
 | `/projects/[id]` | Detail: progress vs schedule, budget, milestones, activity; Archive / Restore |
 | `/projects/[id]/edit` | Edit a project |
+
+Tasks, milestones and RAID records of an archived project are read-only: the server refuses to create, edit, move, link, unlink or delete them until the project is restored. The project's own fields can still be edited.
 
 Progress is never typed in: it is calculated from the project's tasks. Changes to status, health, target end date and budget are written to the activity feed; cosmetic edits (such as the description) are not. Until authentication exists, the author is recorded as "Workspace user".
 
@@ -150,10 +154,10 @@ Progress is never typed in: it is calculated from the project's tasks. Changes t
 
 Statuses: Not started, In progress, Blocked, On hold, Done. Priorities: Critical, High, Medium, Low.
 
-Rules, all enforced on the server inside the store's write lock (the form mirrors some of them for faster feedback):
+Rules, enforced on the server inside the store's write lock (the form mirrors some of them for faster feedback):
 
 - **Project and milestone.** The project must exist and not be archived. A milestone must belong to the same project.
-- **Dependencies.** Predecessors must exist, be in the same project, and not be the task itself. Circular dependencies are rejected with the full cycle named (for example “A” → “B” → “A”). A task cannot move to another project while tasks there depend on it.
+- **Dependencies.** Predecessors must exist, be in the same project, and not be the task itself. Circular dependencies are rejected with the full cycle named (for example “A” → “B” → “A”). A task cannot move to another project while tasks there depend on it or RAID records link to it.
 - **Done gate.** A task cannot be marked Done while a predecessor is incomplete, unless “Complete anyway” is ticked. The override is written to the project's activity log.
 - **Completion date.** Becoming Done records the submitted date, or today if blank. Staying Done keeps the stored date. Reopening clears it, and the previous date stays in the activity log. Dates in the future are rejected.
 - **Delete.** Refused while other tasks depend on the task; the dependents are named.
@@ -173,9 +177,9 @@ Status is calculated and cannot be set by hand, so it can never contradict the t
 
 Rules, enforced on the server:
 
-- **Project.** Must exist and not be archived. The project cannot change while tasks are linked.
+- **Project.** Must exist and not be archived. The project cannot change while tasks or RAID records are linked.
 - **Completion.** The actual completion date can be recorded only when every linked task is done (a milestone with no tasks can be completed directly), and never in the future. Clearing it reopens the milestone.
-- **Consistency.** Reopening a linked task reopens a completed milestone automatically, with a log entry. Unfinished tasks cannot be added to a completed milestone, from the milestone page or the task form.
+- **Consistency.** Reopening a linked task reopens a completed milestone automatically, with a log entry (a second write, straight after the task's). Unfinished tasks cannot be added to a completed milestone, from the milestone page or the task form.
 - **Delete.** With tasks linked, you must choose to unlink them or move them to another milestone in the same project.
 
 Activity log entries: milestone created, planned dates changed, completed, reopened (manually or because a task reopened), deleted (with what happened to its tasks), tasks added to or removed from a milestone.
@@ -195,9 +199,11 @@ Governance rules, enforced on the server:
 
 - **Status transitions** per type. For example, an issue must be Resolved before it is Closed, and a materialized risk can only be closed.
 - **Requirements.** Escalating an issue needs a reason (the escalation date is recorded); validating or invalidating an assumption needs evidence; a blocked dependency needs an escalation owner.
+- **Escalation details** are kept when an issue leaves Escalated. Escalating again asks for a new reason and records a new date; the earlier reason stays in the activity history.
+- **References** are never reused, including after a delete.
 - **Resolution date** recorded when a record reaches a closed state (risk closed/materialized, assumption validated/invalidated, issue resolved/closed, dependency fulfilled), cleared on reopen, never in the future.
 - **Associations.** The project must exist and not be archived; the impacted milestone and task must be in the same project. Deleting a task or milestone clears RAID links to it.
-- **Activity history** for every create, status change, escalation, resolution, score or priority change, deadline or owner change, latest update and delete.
+- **Activity history** records creates, status changes, escalations, resolutions, score or priority changes, deadline or owner changes, latest updates and deletes. Edits to other fields (title, plan, evidence, the reason of a current escalation) are not logged.
 
 Project pages show open risks, high/critical risks, open and escalated issues, blocked dependencies, overdue assumptions and upcoming reviews, each linking to the filtered register, plus calculated warnings. These never change the project's RAG health, which stays manual. `projectRaidSummary()` in `src/lib/raid/summary.ts` returns the same figures as a structured object for reporting and future AI features.
 
@@ -212,4 +218,4 @@ Project pages show open risks, high/critical risks, open and escalated issues, b
 
 ## Deploying to Vercel
 
-Deployment needs the Supabase data source first: the local file store cannot write on Vercel. After that, import the repository in Vercel and set `DATA_SOURCE` and `APP_TIMEZONE` (and the Supabase/Anthropic variables once those features exist) under Project → Settings → Environment Variables. The default build settings (`next build`) work as-is.
+Deployment needs the Supabase data source and authentication first: the local file store cannot write on Vercel, and the app has no access control. After that, import the repository in Vercel and set `DATA_SOURCE` and `APP_TIMEZONE` (and the Supabase/Anthropic variables once those features exist) under Project → Settings → Environment Variables. The default build settings (`next build`) work as-is.

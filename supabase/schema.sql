@@ -130,7 +130,10 @@ create table if not exists public.raid_items (
 );
 -- Not yet enforced in SQL (the app enforces them): status transitions, linked
 -- milestone/task in the same project, escalation reason / evidence / escalation
--- owner requirements, and resolved_date lifecycle.
+-- owner requirements, resolved_date lifecycle, escalation details kept after
+-- de-escalation, read-only children of archived projects, no project move of
+-- a linked task/milestone, and refs that are never reused (needs a sequence
+-- per type: max(ref) + 1 would reuse a deleted number).
 
 create table if not exists public.project_updates (
   id            uuid primary key default gen_random_uuid(),

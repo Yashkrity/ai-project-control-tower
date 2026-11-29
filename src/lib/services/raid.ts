@@ -4,7 +4,7 @@
  */
 import type { PortfolioRepository } from "@/lib/data/repository";
 import type { ISODate, RaidInput, RaidItem } from "@/lib/types";
-import { RAID_TYPE_LABEL, resolveRaidWrite, type RaidWriteResult } from "@/lib/raid/rules";
+import { assertRaidDeletable, RAID_TYPE_LABEL, resolveRaidWrite, type RaidWriteResult } from "@/lib/raid/rules";
 import { CURRENT_ACTOR } from "./projects";
 
 async function record(repo: PortfolioRepository, item: RaidItem, summary: string) {
@@ -39,7 +39,7 @@ export async function updateRaidItem(repo: PortfolioRepository, id: string, inpu
 }
 
 export async function deleteRaidItem(repo: PortfolioRepository, id: string): Promise<RaidItem | null> {
-  const item = await repo.deleteRaidItem(id);
+  const item = await repo.deleteRaidItem(id, assertRaidDeletable);
   if (item) await record(repo, item, "Deleted.");
   return item;
 }

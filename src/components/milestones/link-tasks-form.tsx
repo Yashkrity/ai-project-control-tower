@@ -4,6 +4,7 @@ import { useActionState } from "react";
 import { AlertCircle, Link2, Loader2 } from "lucide-react";
 import type { TaskStatus } from "@/lib/types";
 import { Button } from "@/components/ui/button";
+import { submitKeepingValues } from "@/components/ui/submit-keeping-values";
 import { TaskStatusBadge } from "@/components/ui/badge";
 import type { SimpleActionState } from "@/app/(workspace)/milestones/actions";
 
@@ -18,7 +19,7 @@ export interface LinkCandidate {
 }
 
 export function LinkTasksForm({ action, candidates, milestoneCompleted }: { action: Action; candidates: LinkCandidate[]; milestoneCompleted: boolean }) {
-  // React resets the (uncontrolled) checkboxes after the action completes.
+  // Linked tasks leave the candidate list, so a refused link can keep its selection.
   const [state, formAction, pending] = useActionState(action, {});
 
   if (candidates.length === 0) {
@@ -26,7 +27,7 @@ export function LinkTasksForm({ action, candidates, milestoneCompleted }: { acti
   }
 
   return (
-    <form action={formAction} className="space-y-3 px-5 py-4">
+    <form action={formAction} onSubmit={submitKeepingValues(formAction)} className="space-y-3 px-5 py-4">
       {milestoneCompleted && (
         <p className="text-xs text-amber-700">This milestone is completed: only tasks that are already done can be added.</p>
       )}

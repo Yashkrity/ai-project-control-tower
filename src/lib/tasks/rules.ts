@@ -5,6 +5,8 @@
  *  - by unit tests
  */
 import type { ISODate, PortfolioData, Task, TaskDraft, TaskInput } from "@/lib/types";
+import { archivedProjectError } from "@/lib/projects/rules";
+import { raidLinkMoveError } from "@/lib/raid/links";
 import { addDays, formatDate } from "@/lib/utils/dates";
 import { humanize } from "@/lib/utils/format";
 
@@ -167,8 +169,12 @@ export function resolveTaskWrite(
   if (!project) add("projectId", "Choose a project that exists.");
   else if (project.archivedAt !== null) add("projectId", `“${project.name}” is archived. Restore it before changing its tasks.`);
 
-  // Moving a task to another project would strand cross-project dependencies.
+  // Moving a task: its current project must be writable, and nothing may be left pointing across projects.
   if (existing && project && existing.projectId !== input.projectId) {
+    const archived = archivedProjectError(data, existing.projectId, "tasks");
+    if (archived) add("projectId", archived);
+    const linkError = raidLinkMoveError(data, "taskId", existing.id);
+    if (linkError) add("projectId", linkError);
     const others = successorsOf(existing.id, data.tasks).filter((t) => t.projectId !== input.projectId);
     if (others.length) {
       add("projectId", `Other tasks depend on this one: ${others.map((t) => `“${t.title}”`).join(", ")}. Remove those dependencies before moving it.`);
@@ -231,8 +237,10 @@ export function resolveTaskWrite(
   };
 }
 
-/** A task that others depend on cannot be deleted until they stop depending on it. */
+/** A task cannot be deleted from an archived project, or while others depend on it. */
 export function assertTaskDeletable(data: PortfolioData, task: Task): void {
+  const archived = archivedProjectError(data, task.projectId, "tasks");
+  if (archived) throw new TaskRuleError({ form: [archived] });
   const successors = successorsOf(task.id, data.tasks);
   if (successors.length) {
     throw new TaskRuleError({

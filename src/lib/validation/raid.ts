@@ -7,6 +7,7 @@ import {
   PRIORITIES,
   RAID_TYPES,
   RISK_STATUSES,
+  type IssueItem,
   type RaidInput,
   type RaidItem,
 } from "@/lib/types";
@@ -144,6 +145,12 @@ export function parseRaidForm(formData: FormData): RaidParseResult {
   return { success: false, fieldErrors, values };
 }
 
+/** A new escalation starts blank: the previous one's reason and date must not be re-submitted as if new. */
+function escalationFormValues(item: IssueItem) {
+  const current = item.status === "escalated";
+  return { escalationReason: current ? item.escalationReason : "", escalatedDate: (current && item.escalatedDate) || "" };
+}
+
 export function raidToFormValues(item: RaidItem): RaidFormValues {
   const v: RaidFormValues = {
     type: item.type,
@@ -165,7 +172,7 @@ export function raidToFormValues(item: RaidItem): RaidFormValues {
     case "assumption":
       return { ...v, priority: item.priority, validationNotes: item.validationNotes };
     case "issue":
-      return { ...v, priority: item.priority, businessImpact: item.businessImpact, escalationReason: item.escalationReason, escalatedDate: item.escalatedDate ?? "" };
+      return { ...v, priority: item.priority, businessImpact: item.businessImpact, ...escalationFormValues(item) };
     case "dependency":
       return { ...v, priority: item.priority, direction: item.direction, requiredFrom: item.requiredFrom, impactIfUnfulfilled: item.impactIfUnfulfilled, escalationOwner: item.escalationOwner };
   }

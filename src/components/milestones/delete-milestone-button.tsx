@@ -3,6 +3,7 @@
 import { useActionState, useState } from "react";
 import { AlertCircle, Loader2, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { submitKeepingValues } from "@/components/ui/submit-keeping-values";
 import { inputClass } from "@/components/ui/form-field";
 import type { SimpleActionState } from "@/app/(workspace)/milestones/actions";
 
@@ -35,7 +36,7 @@ export function DeleteMilestoneButton({
   }
 
   return (
-    <form action={formAction} className="w-full max-w-md space-y-3 rounded-md border border-red-200 bg-red-50/60 p-4 text-sm sm:w-96">
+    <form action={formAction} onSubmit={submitKeepingValues(formAction)} className="w-full max-w-md space-y-3 rounded-md border border-red-200 bg-red-50/60 p-4 text-sm sm:w-96">
       <p className="font-medium text-slate-900">Delete this milestone permanently?</p>
       {linkedTasks > 0 && (
         <fieldset className="space-y-2">

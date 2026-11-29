@@ -88,8 +88,8 @@ describe("overdue, upcoming and escalation", () => {
     expect(escalationNote(makeIssue())).toBeNull();
   });
   it("assigns per-type references without reusing numbers", () => {
-    expect(nextRaidRef("risk", [{ ref: "R-001" }, { ref: "R-009" }, { ref: "I-020" }])).toBe("R-010");
-    expect(nextRaidRef("dependency", [])).toBe("D-001");
+    expect(nextRaidRef("risk", { raidItems: [{ ref: "R-001" }, { ref: "R-009" }, { ref: "I-020" }], updates: [] })).toBe("R-010");
+    expect(nextRaidRef("dependency", { raidItems: [], updates: [] })).toBe("D-001");
   });
 });
 

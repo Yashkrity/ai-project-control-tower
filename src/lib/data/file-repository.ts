@@ -2,7 +2,7 @@ import { promises as fs } from "node:fs";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 import type { ISODate, Milestone, PortfolioData, Project, ProjectInput, ProjectUpdate, RaidItem, Task } from "@/lib/types";
-import { nextRaidRef } from "@/lib/raid/refs";
+import { highestRaidNumber, nextRaidRef } from "@/lib/raid/refs";
 import { buildDemoData } from "./demo-data";
 import type {
   MilestoneBuilder,
@@ -10,6 +10,7 @@ import type {
   NewProjectUpdate,
   PortfolioRepository,
   RaidBuilder,
+  RaidDeleteGuard,
   TaskBuilder,
   TaskDeleteGuard,
   TaskLinkGuard,
@@ -395,8 +396,9 @@ export class FileRepository implements PortfolioRepository {
     return this.mutate((data) => {
       const draft = build(data, null);
       const at = this.now().toISOString();
-      const item = { ...draft, id: randomUUID(), ref: nextRaidRef(draft.type, data.raidItems), createdAt: at, updatedAt: at } as RaidItem;
+      const item = { ...draft, id: randomUUID(), ref: nextRaidRef(draft.type, data), createdAt: at, updatedAt: at } as RaidItem;
       data.raidItems.push(item);
+      data.raidSequence = { ...data.raidSequence, [item.type]: highestRaidNumber(item.type, data) };
       return item;
     });
   }
@@ -412,12 +414,16 @@ export class FileRepository implements PortfolioRepository {
     });
   }
 
-  deleteRaidItem(id: string): Promise<RaidItem | null> {
+  deleteRaidItem(id: string, guard: RaidDeleteGuard): Promise<RaidItem | null> {
     return this.mutate((data) => {
       const index = data.raidItems.findIndex((r) => r.id === id);
       if (index === -1) return null;
-      const [removed] = data.raidItems.splice(index, 1);
-      return removed;
+      const existing = data.raidItems[index];
+      guard(data, existing);
+      // Remember the number before the record that holds it disappears.
+      data.raidSequence = { ...data.raidSequence, [existing.type]: highestRaidNumber(existing.type, data) };
+      data.raidItems.splice(index, 1);
+      return existing;
     });
   }
 

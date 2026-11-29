@@ -6,6 +6,7 @@ import { HEALTH_VALUES, PROJECT_STATUSES } from "@/lib/types";
 import { humanize } from "@/lib/utils/format";
 import type { ProjectField, ProjectFormState, ProjectFormValues } from "@/lib/validation/project";
 import { Button, LinkButton } from "@/components/ui/button";
+import { submitKeepingValues } from "@/components/ui/submit-keeping-values";
 import { FormField, fieldAria, inputClass } from "@/components/ui/form-field";
 import { Card } from "@/components/ui/card";
 
@@ -78,7 +79,7 @@ export function ProjectForm({
   );
 
   return (
-    <form action={formAction} className="space-y-6">
+    <form action={formAction} onSubmit={submitKeepingValues(formAction)} className="space-y-6">
       {state.message && (
         <div role="alert" className="flex items-start gap-2 rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
           <AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden />

@@ -14,6 +14,8 @@
  */
 import type { ISODate, Milestone, MilestoneDraft, MilestoneInput, MilestoneStatus, PortfolioData, Task, TaskStatus } from "@/lib/types";
 import { indexTasks, taskBlockInfo } from "@/lib/tasks/rules";
+import { archivedProjectError } from "@/lib/projects/rules";
+import { raidLinkMoveError } from "@/lib/raid/links";
 import { addDays, daysBetween, formatDate } from "@/lib/utils/dates";
 
 export const AT_RISK_WINDOW_DAYS = 14;
@@ -179,6 +181,13 @@ export function resolveMilestoneWrite(
     add("projectId", `${plural(linked.length, "task")} ${linked.length === 1 ? "is" : "are"} linked to this milestone. Unlink or move ${linked.length === 1 ? "it" : "them"} before changing the project.`);
   }
 
+  if (existing && existing.projectId !== input.projectId) {
+    const archived = archivedProjectError(data, existing.projectId, "milestones");
+    if (archived) add("projectId", archived);
+    const linkError = raidLinkMoveError(data, "milestoneId", existing.id);
+    if (linkError) add("projectId", linkError);
+  }
+
   if (input.actualDate) {
     if (input.actualDate > today) add("actualDate", `The actual completion date cannot be in the future (today is ${formatDate(today)}).`);
     const open = linked.filter((t) => t.status !== "done");
@@ -210,6 +219,8 @@ export type DeleteChoice = { mode: "none" } | { mode: "unlink" } | { mode: "reas
 
 /** Decides what happens to linked tasks when a milestone is deleted. */
 export function planMilestoneDelete(data: PortfolioData, milestone: Milestone, choice: DeleteChoice): { reassignTo: string | null } {
+  const archived = archivedProjectError(data, milestone.projectId, "milestones");
+  if (archived) throw new MilestoneRuleError({ form: [archived] });
   const linked = data.tasks.filter((t) => t.milestoneId === milestone.id);
   if (linked.length === 0) return { reassignTo: null };
 
@@ -234,6 +245,10 @@ export function planMilestoneDelete(data: PortfolioData, milestone: Milestone, c
 export function assertTasksLinkable(data: PortfolioData, tasks: Task[], requestedIds: string[], milestoneId: string | null): void {
   const missing = requestedIds.filter((id) => !tasks.some((t) => t.id === id));
   if (missing.length) throw new MilestoneRuleError({ form: [`Some tasks no longer exist (${missing.length}). Refresh and try again.`] });
+  for (const task of tasks) {
+    const archived = archivedProjectError(data, task.projectId, "milestones");
+    if (archived) throw new MilestoneRuleError({ form: [archived] });
+  }
   if (milestoneId === null) return;
 
   const milestone = data.milestones.find((m) => m.id === milestoneId);
